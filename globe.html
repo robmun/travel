@@ -13,9 +13,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 body{background:radial-gradient(ellipse at 50% 45%,#0b1626 0%,#060b14 55%,#03050a 100%)}
 #stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.lbl{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 4px #000,0 0 8px #000;transform:translate(-50%,-140%);transition:opacity .25s;will-change:transform}
-.back{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--muted);text-decoration:none;font-size:18px;opacity:.45;border:1px solid var(--line);background:rgba(4,7,12,.5);z-index:5}
-.back:hover,.back:focus-visible{opacity:1}
+.lbl{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 7px rgba(0,0,0,.8),0 1px 2px #000;transform:translate(-50%,-140%);transition:opacity .25s;will-change:transform}
+.close{position:fixed;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;text-decoration:none;font:300 28px/1 Inter,system-ui,sans-serif;padding-bottom:3px;box-sizing:border-box;border:1px solid rgba(255,255,255,.25);background:rgba(10,18,30,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);z-index:5;opacity:.8}
+.close:hover,.close:focus-visible{opacity:1;background:rgba(10,18,30,.8)}
 .lock[hidden]{display:none}
 .lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px 16px;z-index:10}
 .lock form{width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px}
@@ -27,7 +27,7 @@ body{background:radial-gradient(ellipse at 50% 45%,#0b1626 0%,#060b14 55%,#03050
 <body>
 <canvas id="stage" aria-label="Draaiende 3D-wereldbol met de plekken waar Robert foto's heeft gemaakt"></canvas>
 <div id="labels"></div>
-<a class="back" href="./" aria-label="Terug naar de travelmap" title="Terug naar de travelmap">←</a>
+<a class="close" id="close" href="./" aria-label="Sluiten en terug naar de travelmap" title="Sluiten">×</a>
 <div class="lock" id="lock" hidden>
   <form id="lock-form">
     <input type="text" name="username" autocomplete="username" value="travelmap" hidden>
@@ -120,44 +120,74 @@ const vec = (lat, lon, r = R) => {
 };
 
 // bol
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.MeshPhongMaterial({ color:0x0a1524, emissive:0x050b14, specular:0x1b3350, shininess:18 })));
-scene.add(new THREE.AmbientLight(0x8fb4ff, .55));
-const sun = new THREE.DirectionalLight(0xbcd4ff, 1.1); sun.position.set(-3, 2, 4); scene.add(sun);
+const earthMat = new THREE.MeshPhongMaterial({ color:0x9cc8ee, specular:0x335577, shininess:14 });
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(R, 128, 96), earthMat));
+scene.add(new THREE.AmbientLight(0xffffff, 1.55));
+const sun = new THREE.DirectionalLight(0xfff6e8, 1.25); sun.position.set(-2.5, 2, 4);
 
 // zachte blauwe gloed
 const glow = new THREE.Mesh(new THREE.SphereGeometry(R * 1.17, 64, 48), new THREE.ShaderMaterial({
   side:THREE.BackSide, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false,
   vertexShader:`varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader:`varying vec3 vN; void main(){ float i = pow(max(0.0, 0.72 - dot(vN, vec3(0.0, 0.0, 1.0))), 3.2); gl_FragColor = vec4(0.30, 0.58, 1.0, 1.0) * i * 1.6; }`
+  fragmentShader:`varying vec3 vN; void main(){ float i = pow(max(0.0, 0.72 - dot(vN, vec3(0.0, 0.0, 1.0))), 3.2); gl_FragColor = vec4(0.42, 0.70, 1.0, 1.0) * i * 1.5; }`
 }));
 scene.add(glow);
 const rim = new THREE.Mesh(new THREE.SphereGeometry(R * 1.003, 96, 64), new THREE.ShaderMaterial({
   blending:THREE.AdditiveBlending, transparent:true, depthWrite:false,
   vertexShader:`varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader:`varying vec3 vN; void main(){ float i = pow(1.0 - abs(dot(vN, vec3(0.0, 0.0, 1.0))), 4.0); gl_FragColor = vec4(0.35, 0.62, 1.0, 1.0) * i * 0.55; }`
+  fragmentShader:`varying vec3 vN; void main(){ float i = pow(1.0 - abs(dot(vN, vec3(0.0, 0.0, 1.0))), 4.0); gl_FragColor = vec4(0.55, 0.78, 1.0, 1.0) * i * 0.45; }`
 }));
 scene.add(rim);
 
-// landsgrenzen (world-atlas)
+// kaart in Google Maps-kleuren, getekend uit world-atlas
+const DESERT = new Set([12,434,818,729,148,562,466,478,732,682,784,512,887,634,414,368,400,364,36,516,72,398,795,860,496,4,586,760,48,706,232,262]);
+const TROPIC = new Set([76,170,604,862,180,178,266,120,360,598,458,328,740,254,68,140,226,430,694,324,384,288,800,646,108,834,24,218,591,188,558,340,320,84,764,704,418,116,104,608,90]);
+const ICE = new Set([304, 10]);
 fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json").then(r => r.json()).then(world => {
-  const mesh = topojson.mesh(world, world.objects.countries);
-  const pos = [];
-  for(const line of mesh.coordinates){
-    for(let i = 0; i < line.length - 1; i++){
-      const [a, b] = [line[i], line[i + 1]];
-      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
-      for(let k = 0; k < steps; k++){
-        const p = vec(a[1] + (b[1] - a[1]) * k / steps, a[0] + (b[0] - a[0]) * k / steps, R * 1.0015);
-        const q = vec(a[1] + (b[1] - a[1]) * (k + 1) / steps, a[0] + (b[0] - a[0]) * (k + 1) / steps, R * 1.0015);
-        pos.push(p.x, p.y, p.z, q.x, q.y, q.z);
-      }
+  const W = 4096, H = 2048, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  const px = (lon, lat) => [(lon + 180) / 360 * W, (90 - lat) / 180 * H];
+  // zee: lichter bij de evenaar, dieper richting de polen
+  const sea = x.createLinearGradient(0, 0, 0, H);
+  sea.addColorStop(0, "#7fb3e0"); sea.addColorStop(.3, "#9fcbf0"); sea.addColorStop(.5, "#aad3f5"); sea.addColorStop(.7, "#9fcbf0"); sea.addColorStop(1, "#86b8e2");
+  x.fillStyle = sea; x.fillRect(0, 0, W, H);
+  const feats = topojson.feature(world, world.objects.countries).features;
+  // ringen die de datumgrens kruisen eerst "uitvouwen" en dan drie keer tekenen (links, midden, rechts)
+  const unwrap = ring => { let prev = null; return ring.map(([lo, la]) => { if(prev !== null){ while(lo - prev > 180) lo -= 360; while(lo - prev < -180) lo += 360; } prev = lo; return [lo, la]; }); };
+  const trace = g => {
+    x.beginPath();
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    for(const poly of polys) for(const raw of poly){
+      const ring = unwrap(raw);
+      for(const off of [-360, 0, 360]){ ring.forEach(([lo, la], i) => { const [X, Y] = px(lo + off, la); i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); x.closePath(); }
     }
+  };
+  // land per land kleuren, met een lichte noord-zuid-variatie
+  for(const f of feats){
+    if(!f.geometry) continue;
+    const id = +f.id;
+    let col = DESERT.has(id) ? "#efe3c2" : TROPIC.has(id) ? "#b9dca0" : ICE.has(id) ? "#f6f9fb" : "#d4e8c2";
+    if(id === 643 || id === 124) col = "#d9e9cf"; // taiga/toendra iets lichter
+    trace(f.geometry); x.fillStyle = col; x.fill("evenodd");
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color:0x5d86b4, transparent:true, opacity:.42 })));
+  // Antarctica sluit niet netjes rond de pool: onderrand opvullen met ijs
+  x.fillStyle = "#f6f9fb"; x.fillRect(0, px(0, -84)[1], W, H);
+  // landsgrenzen: dunne witte lijnen, kust iets donkerder
+  x.lineJoin = "round";
+  // lijnen: bij een sprong over de datumgrens niet dwars over de kaart doortrekken
+  const lines = m => { x.beginPath(); for(const line of m.coordinates){ let prev = null; for(const [lo, la] of line){ const [X, Y] = px(lo, la); prev === null || Math.abs(lo - prev) > 180 ? x.moveTo(X, Y) : x.lineTo(X, Y); prev = lo; } } };
+  lines(topojson.mesh(world, world.objects.countries, (a, b) => a === b)); x.strokeStyle = "rgba(70,120,175,.5)"; x.lineWidth = 1.6; x.stroke();
+  const borders = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
+  lines(borders);
+  x.strokeStyle = "rgba(255,255,255,.95)"; x.lineWidth = 2.2; x.stroke();
+  x.strokeStyle = "rgba(150,130,160,.35)"; x.lineWidth = .8; x.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  earthMat.map = tex; earthMat.color.set(0xffffff); earthMat.needsUpdate = true;
 }).catch(() => {});
 
 let FAR = 3.2, NEAR = 1.6;
+scene.add(camera); camera.add(sun); // licht beweegt mee, de kant die je ziet is altijd belicht
 // camera + besturing
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = .08;
@@ -197,11 +227,11 @@ function build({ DATA }){
   const max = places[0].n;
   const height = n => .012 + .26 * (Math.log(1 + n) / Math.log(1 + max)) ** 1.6;
 
-  const geo = new THREE.CylinderGeometry(.0028, .0028, 1, 10, 1, true); geo.translate(0, .5, 0);
+  const geo = new THREE.CylinderGeometry(.0034, .0034, 1, 10, 1, true); geo.translate(0, .5, 0);
   const mat = new THREE.ShaderMaterial({
-    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,
+    transparent:true, depthWrite:false,
     vertexShader:`varying float vH; void main(){ vH = position.y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-    fragmentShader:`varying float vH; void main(){ float a = mix(0.85, 0.12, vH); gl_FragColor = vec4(1.0, 0.76, 0.30, a); }`
+    fragmentShader:`varying float vH; void main(){ vec3 c = mix(vec3(0.86, 0.55, 0.02), vec3(1.0, 0.86, 0.35), vH); gl_FragColor = vec4(c, mix(0.98, 0.35, vH)); }`
   });
   const pillars = new THREE.InstancedMesh(geo, mat, places.length);
   const up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion();
@@ -217,9 +247,9 @@ function build({ DATA }){
   });
   scene.add(pillars);
   // gloeiende voetjes
-  const dotTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,230,160,1)"); g.addColorStop(.35, "rgba(245,196,81,.55)"); g.addColorStop(1, "rgba(245,196,81,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const dotTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,214,90,1)"); g.addColorStop(.45, "rgba(230,150,10,.75)"); g.addColorStop(1, "rgba(230,150,10,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(basePos, 3));
-  scene.add(new THREE.Points(bg, new THREE.PointsMaterial({ map:dotTex, size:.02, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, color:0xffffff })));
+  scene.add(new THREE.Points(bg, new THREE.PointsMaterial({ map:dotTex, size:.018, transparent:true, depthWrite:false, color:0xffffff })));
 
   // naamlabels bij de grootste plekken (niet te dicht op elkaar)
   const box = $("labels"), chosen = [];
@@ -241,7 +271,7 @@ function build({ DATA }){
   for(const r of REGIONS){
     if([...r.codes].some(c => have.has(c))) continue;
     for(let k = 0; k < 2; k++){
-      const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color:0x6fb6ff, transparent:true, opacity:0, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending }));
+      const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color:0x1f6fd6, transparent:true, opacity:0, side:THREE.DoubleSide, depthWrite:false }));
       const n = vec(r.la, r.lo).normalize();
       mesh.position.copy(n.clone().multiplyScalar(R * 1.012));
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
@@ -301,7 +331,7 @@ function frame(now){
     const f = ((s / 3.2) + r.phase) % 1;
     const size = .05 + f * .16;
     r.mesh.scale.setScalar(size);
-    r.mesh.material.opacity = Math.sin(f * Math.PI) * .38;
+    r.mesh.material.opacity = Math.sin(f * Math.PI) * .6;
   }
   renderer.render(scene, camera);
   // labels volgen de bol; aan de achterkant onzichtbaar
@@ -326,6 +356,7 @@ function start(retry){
   });
 }
 start(false);
+addEventListener("keydown", e => { if(e.key === "Escape") location.href = "./"; });
 </script>
 </body>
 </html>
