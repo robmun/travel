@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04070c">
+<title>Wereldbol · Travelmap Robert</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<style>
+:root{--bg:#04070c;--ink:#e8eef5;--muted:#8a9bb0;--gold:#f5c451;--line:#22344a}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 45%,#0b1626 0%,#060b14 55%,#03050a 100%)}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 4px #000,0 0 8px #000;transform:translate(-50%,-140%);transition:opacity .25s;will-change:transform}
+.back{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--muted);text-decoration:none;font-size:18px;opacity:.45;border:1px solid var(--line);background:rgba(4,7,12,.5);z-index:5}
+.back:hover,.back:focus-visible{opacity:1}
+.lock[hidden]{display:none}
+.lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px 16px;z-index:10}
+.lock form{width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px}
+.lock input{font:16px Inter,system-ui,sans-serif;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0b1422;color:var(--ink)}
+.lock button{font:700 15px Inter,system-ui,sans-serif;padding:10px;border:0;border-radius:8px;background:var(--gold);color:#1a1405;cursor:pointer}
+.lock p{margin:0;color:var(--muted);font-size:14px;min-height:1.2em}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="Draaiende 3D-wereldbol met de plekken waar Robert foto's heeft gemaakt"></canvas>
+<div id="labels"></div>
+<a class="back" href="./" aria-label="Terug naar de travelmap" title="Terug naar de travelmap">←</a>
+<div class="lock" id="lock" hidden>
+  <form id="lock-form">
+    <input type="text" name="username" autocomplete="username" value="travelmap" hidden>
+    <input type="password" id="pw" autocomplete="current-password" placeholder="Wachtwoord" aria-label="Wachtwoord" required>
+    <button>Openen</button>
+    <p id="lock-err" role="alert"></p>
+  </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const $ = id => document.getElementById(id);
+
+// ---------- data ontsleutelen (zelfde sleutel als de travelmap) ----------
+const b64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const aes = raw => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+const ls = { get(){ try{ return localStorage.getItem("tm-key"); }catch(e){ return null; } }, set(v){ try{ localStorage.setItem("tm-key", v); }catch(e){} } };
+async function loadData(dk){
+  const buf = new Uint8Array(await (await fetch("data.enc", { cache:"no-cache" })).arrayBuffer());
+  const plain = await crypto.subtle.decrypt({ name:"AES-GCM", iv:buf.slice(0, 12) }, await aes(dk), buf.slice(12));
+  const text = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  return new Function(text + "\nreturn { DATA, MANUAL };")();
+}
+async function keyFromPassword(pw){
+  const K = await (await fetch("keys.json", { cache:"no-cache" })).json();
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name:"PBKDF2", salt:b64(K.salt), iterations:K.iter, hash:"SHA-256" }, base, 256));
+  return new Uint8Array(await crypto.subtle.decrypt({ name:"AES-GCM", iv:b64(K.iv) }, await aes(bits), b64(K.wrapped)));
+}
+function getKey(){
+  const saved = ls.get();
+  if(saved) return Promise.resolve(Uint8Array.from(atob(saved), c => c.charCodeAt(0)));
+  return new Promise(resolve => {
+    $("lock").hidden = false;
+    $("lock-form").onsubmit = async e => {
+      e.preventDefault(); $("lock-err").textContent = "";
+      try{
+        const dk = await keyFromPassword($("pw").value);
+        let s = ""; dk.forEach(b => s += String.fromCharCode(b)); ls.set(btoa(s));
+        $("lock").hidden = true; resolve(dk);
+      }catch(err){ $("lock-err").textContent = "Wachtwoord klopt niet."; }
+    };
+  });
+}
+
+// ---------- werelddelen (voor de ringen boven gebieden zonder foto's) ----------
+const REGIONS = [
+  [45, -100, "US CA GL"],
+  [16, -86, "MX GT BZ HN SV NI CR PA CU JM HT DO PR BS TT BB AW CW LC GD"],
+  [-15, -60, "BR AR CL PE CO VE EC BO PY UY GY SR"],
+  [62, 16, "SE NO FI DK IS EE LV LT IE GB"],
+  [48, 6, "NL BE LU FR DE AT CH LI MC"],
+  [41, 13, "ES PT IT GR MT HR SI BA RS ME AL MK SM VA AD CY XK"],
+  [52, 32, "PL CZ SK HU RO BG UA BY MD RU"],
+  [27, 14, "MA DZ TN LY EG SD EH"],
+  [12, -4, "SN GM GW GN SL LR CI GH TG BJ NG NE BF ML MR CV"],
+  [1, 20, "CM CF TD CG CD GA GQ AO ST"],
+  [-4, 37, "KE TZ UG RW BI ET SO DJ ER SS MZ MW ZM ZW MG MU SC KM"],
+  [-26, 23, "ZA NA BW LS SZ"],
+  [29, 46, "TR SA AE OM QA BH KW IQ IR SY JO LB IL PS YE GE AM AZ"],
+  [44, 66, "KZ UZ TM KG TJ AF"],
+  [22, 80, "IN PK BD LK NP BT MV"],
+  [36, 112, "CN JP KR KP MN TW HK MO"],
+  [8, 110, "TH VN LA KH MM MY SG ID PH BN TL"],
+  [-26, 138, "AU NZ"],
+  [-14, 172, "FJ PG SB VU NC PF WS TO KI"],
+  [-82, 20, "AQ"]
+].map(([la, lo, codes]) => ({ la, lo, codes:new Set(codes.split(" ")) }));
+
+// ---------- scène ----------
+const canvas = $("stage");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 100);
+const R = 1;
+const vec = (lat, lon, r = R) => {
+  const phi = (90 - lat) * Math.PI / 180, th = (lon + 180) * Math.PI / 180;
+  return new THREE.Vector3(-r * Math.sin(phi) * Math.cos(th), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(th));
+};
+
+// bol
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.MeshPhongMaterial({ color:0x0a1524, emissive:0x050b14, specular:0x1b3350, shininess:18 })));
+scene.add(new THREE.AmbientLight(0x8fb4ff, .55));
+const sun = new THREE.DirectionalLight(0xbcd4ff, 1.1); sun.position.set(-3, 2, 4); scene.add(sun);
+
+// zachte blauwe gloed
+const glow = new THREE.Mesh(new THREE.SphereGeometry(R * 1.17, 64, 48), new THREE.ShaderMaterial({
+  side:THREE.BackSide, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false,
+  vertexShader:`varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader:`varying vec3 vN; void main(){ float i = pow(max(0.0, 0.72 - dot(vN, vec3(0.0, 0.0, 1.0))), 3.2); gl_FragColor = vec4(0.30, 0.58, 1.0, 1.0) * i * 1.6; }`
+}));
+scene.add(glow);
+const rim = new THREE.Mesh(new THREE.SphereGeometry(R * 1.003, 96, 64), new THREE.ShaderMaterial({
+  blending:THREE.AdditiveBlending, transparent:true, depthWrite:false,
+  vertexShader:`varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader:`varying vec3 vN; void main(){ float i = pow(1.0 - abs(dot(vN, vec3(0.0, 0.0, 1.0))), 4.0); gl_FragColor = vec4(0.35, 0.62, 1.0, 1.0) * i * 0.55; }`
+}));
+scene.add(rim);
+
+// landsgrenzen (world-atlas)
+fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json").then(r => r.json()).then(world => {
+  const mesh = topojson.mesh(world, world.objects.countries);
+  const pos = [];
+  for(const line of mesh.coordinates){
+    for(let i = 0; i < line.length - 1; i++){
+      const [a, b] = [line[i], line[i + 1]];
+      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+      for(let k = 0; k < steps; k++){
+        const p = vec(a[1] + (b[1] - a[1]) * k / steps, a[0] + (b[0] - a[0]) * k / steps, R * 1.0015);
+        const q = vec(a[1] + (b[1] - a[1]) * (k + 1) / steps, a[0] + (b[0] - a[0]) * (k + 1) / steps, R * 1.0015);
+        pos.push(p.x, p.y, p.z, q.x, q.y, q.z);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color:0x5d86b4, transparent:true, opacity:.42 })));
+}).catch(() => {});
+
+let FAR = 3.2, NEAR = 1.6;
+// camera + besturing
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = .08;
+controls.enablePan = false; controls.minDistance = 1.25; controls.maxDistance = 6;
+controls.rotateSpeed = .5; controls.zoomSpeed = .7;
+controls.autoRotateSpeed = .55;
+addEventListener("resize", resize); resize();
+camera.position.copy(vec(22, 5, FAR)); controls.update();
+
+function resize(){
+  if(!camera) return;
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.fov = 42; camera.updateProjectionMatrix();
+  // afstand zodat de hele bol (met gloed) in beeld past, ook op een smal scherm
+  const half = Math.min(21, Math.atan(Math.tan(21 * Math.PI / 180) * w / h) * 180 / Math.PI) * Math.PI / 180;
+  FAR = Math.max(3.2, 1.3 / Math.sin(half));
+  NEAR = Math.max(1.6, FAR * .5);
+  controls.maxDistance = FAR * 2;
+}
+
+// ---------- plekken: gouden lichtzuilen ----------
+const labels = [], rings = [];
+let focus = null;
+function build({ DATA }){
+  const agg = new Map(), perCountry = new Map();
+  for(const p of DATA.pts){
+    let name = DATA.places[p[12]] || ""; if(name.startsWith("bij ")) name = name.slice(4);
+    const k = (name || p[0].toFixed(1) + "," + p[1].toFixed(1)) + "|" + p[9];
+    let a = agg.get(k); if(!a){ a = { name, n:0, la:0, lo:0 }; agg.set(k, a); }
+    // middelpunt gewogen naar aantal foto's (lengtegraad via eenheidsvector, ook rond de datumgrens goed)
+    a.n += p[2]; a.la += p[0] * p[2]; a.lo += p[1] * p[2];
+    let c = perCountry.get(p[9]); if(!c){ c = { n:0, la:0, lo:0 }; perCountry.set(p[9], c); }
+    c.n += p[2]; c.la += p[0] * p[2]; c.lo += p[1] * p[2];
+  }
+  const places = [...agg.values()].map(a => ({ ...a, la:a.la / a.n, lo:a.lo / a.n })).sort((a, b) => b.n - a.n);
+  const max = places[0].n;
+  const height = n => .012 + .26 * (Math.log(1 + n) / Math.log(1 + max)) ** 1.6;
+
+  const geo = new THREE.CylinderGeometry(.0028, .0028, 1, 10, 1, true); geo.translate(0, .5, 0);
+  const mat = new THREE.ShaderMaterial({
+    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,
+    vertexShader:`varying float vH; void main(){ vH = position.y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader:`varying float vH; void main(){ float a = mix(0.85, 0.12, vH); gl_FragColor = vec4(1.0, 0.76, 0.30, a); }`
+  });
+  const pillars = new THREE.InstancedMesh(geo, mat, places.length);
+  const up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  const basePos = [];
+  places.forEach((a, i) => {
+    const n = vec(a.la, a.lo).normalize(), h = height(a.n);
+    q.setFromUnitVectors(up, n);
+    const w = 1 + .9 * (a.n / max) ** .4;
+    m.compose(n.clone().multiplyScalar(R * 1.001), q, new THREE.Vector3(w, h, w));
+    pillars.setMatrixAt(i, m);
+    const b = n.clone().multiplyScalar(R * 1.003); basePos.push(b.x, b.y, b.z);
+    a.top = n.clone().multiplyScalar(R + h + .015); a.dir = n;
+  });
+  scene.add(pillars);
+  // gloeiende voetjes
+  const dotTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,230,160,1)"); g.addColorStop(.35, "rgba(245,196,81,.55)"); g.addColorStop(1, "rgba(245,196,81,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(basePos, 3));
+  scene.add(new THREE.Points(bg, new THREE.PointsMaterial({ map:dotTex, size:.02, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, color:0xffffff })));
+
+  // naamlabels bij de grootste plekken (niet te dicht op elkaar)
+  const box = $("labels"), chosen = [];
+  for(const a of places){
+    if(chosen.length >= 14) break;
+    if(!a.name || chosen.some(c => c.dir.angleTo(a.dir) < .06)) continue;
+    chosen.push(a);
+    const el = document.createElement("div"); el.className = "lbl"; el.textContent = a.name; box.appendChild(el);
+    labels.push({ el, top:a.top, dir:a.dir });
+  }
+
+  // land met de meeste foto's: daar zoomt de bol op in
+  const [code, c] = [...perCountry.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+  focus = { code, dir:vec(c.la / c.n, c.lo / c.n).normalize() };
+
+  // zachte pulserende ringen boven werelddelen zonder foto's
+  const have = new Set(perCountry.keys());
+  const ringGeo = new THREE.RingGeometry(.94, 1, 72);
+  for(const r of REGIONS){
+    if([...r.codes].some(c => have.has(c))) continue;
+    for(let k = 0; k < 2; k++){
+      const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color:0x6fb6ff, transparent:true, opacity:0, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending }));
+      const n = vec(r.la, r.lo).normalize();
+      mesh.position.copy(n.clone().multiplyScalar(R * 1.012));
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+      scene.add(mesh);
+      rings.push({ mesh, phase:k * .5 + Math.random() * .2 });
+    }
+  }
+}
+
+// ---------- regie: eerst rustig draaien, dan inzoomen op het land met de meeste foto's, dan weer uit ----------
+const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+let show = { phase:"spin", t0:performance.now() };
+let idleSince = 0;
+function tween(fromDir, toDir, fromD, toD, k){
+  const d = fromDir.clone().lerp(toDir, ease(k)).normalize();
+  camera.position.copy(d.multiplyScalar(fromD + (toD - fromD) * ease(k)));
+}
+controls.addEventListener("start", () => { show.phase = "free"; controls.enabled = true; controls.autoRotate = false; idleSince = 0; });
+controls.addEventListener("end", () => { idleSince = performance.now(); });
+
+function direct(now){
+  const t = now - show.t0;
+  if(show.phase === "spin"){
+    controls.autoRotate = true;
+    if(t > 7000 && focus){
+      controls.autoRotate = false; controls.enabled = false;
+      show = { phase:"in", t0:now, from:camera.position.clone().normalize(), d:camera.position.length() };
+    }
+  } else if(show.phase === "in"){
+    const k = Math.min(1, t / 3200);
+    // iets boven het land kijken, zodat het land midden in beeld staat met de zuilen schuin
+    tween(show.from, focus.dir, show.d, NEAR, k);
+    if(k >= 1) show = { phase:"hold", t0:now };
+  } else if(show.phase === "hold"){
+    if(t > 3800) show = { phase:"out", t0:now, from:camera.position.clone().normalize() };
+  } else if(show.phase === "out"){
+    const k = Math.min(1, t / 2800);
+    const to = show.from.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), .5);
+    tween(show.from, to, NEAR, FAR, k);
+    if(k >= 1){ show = { phase:"free", t0:now }; controls.enabled = true; controls.autoRotate = true; }
+  } else if(show.phase === "free"){
+    if(!controls.autoRotate && idleSince && now - idleSince > 6000) controls.autoRotate = true;
+  }
+}
+
+// ---------- tekenen ----------
+const tmp = new THREE.Vector3();
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now;
+  direct(now);
+  if(controls.enabled) controls.update(dt);
+  camera.lookAt(0, 0, 0);
+  // ringen pulseren
+  const s = now / 1000;
+  for(const r of rings){
+    const f = ((s / 3.2) + r.phase) % 1;
+    const size = .05 + f * .16;
+    r.mesh.scale.setScalar(size);
+    r.mesh.material.opacity = Math.sin(f * Math.PI) * .38;
+  }
+  renderer.render(scene, camera);
+  // labels volgen de bol; aan de achterkant onzichtbaar
+  const camDir = camera.position.clone().normalize(), w = innerWidth, h = innerHeight;
+  const near = camera.position.length() < 2.2;
+  for(const l of labels){
+    const facing = l.dir.dot(camDir);
+    tmp.copy(l.top).project(camera);
+    const vis = facing > .25 && tmp.z < 1;
+    l.el.style.opacity = vis ? Math.min(1, (facing - .25) * 4) * (near ? 1 : .9) : 0;
+    if(vis) l.el.style.transform = `translate(${(tmp.x * .5 + .5) * w}px, ${(-tmp.y * .5 + .5) * h}px) translate(-50%, -140%)`;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function start(retry){
+  getKey().then(loadData).then(build).catch(() => {
+    try{ localStorage.removeItem("tm-key"); }catch(e){}
+    if(!retry){ start(true); return; }
+    $("lock").hidden = false; $("lock-err").textContent = "Openen mislukt. Probeer het opnieuw.";
+  });
+}
+start(false);
+</script>
+</body>
+</html>

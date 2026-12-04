@@ -865,7 +865,7 @@ button:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
     <h1>Travelmap Robert</h1>
     <p class="lede">Deze kaart is gebaseerd op de locatiegegevens die bij foto's gemaakt met een iPhone automatisch worden vastgelegd. Je kunt selecteren op jaartal, land, reis enzovoort. Per land kun je ook alle bezochte plaatsen in dat land zien.</p>
     <p class="share-note" id="share-note" hidden></p>
-    <div class="row" id="share-row" hidden><button class="link" id="share-make">Deellink maken (7 dagen)</button></div>
+    <div class="row" id="share-row" hidden><button class="link" id="share-make">Deellink maken (7 dagen)</button><a class="link" href="globe.html">3D-wereldbol</a></div>
     <div class="share-box" id="share-box" hidden></div>
   </header>
   <section>
@@ -1598,7 +1598,7 @@ function playTrip(t){
   playing.raf = requestAnimationFrame(frame);
 }
 
-const VERSION = "26.11.8";
+const VERSION = "26.12.1";
 {
   let last = "";
   for(const p of DATA.pts) if(p[8] && p[8] > last) last = p[8];
