@@ -16,6 +16,10 @@
   - Wachtwoord wijzigen: `passwd NIEUW`.
 - Verlopen deellinks worden elk uur verwijderd door `.github/workflows/deellinks-opruimen.yml`.
   De pagina controleert de vervaldatum ook zelf.
+- `globe.html`: 3D-wereldbol (three.js 0.160 via jsdelivr), gebruikt dezelfde sleutel (`tm-key`) en `data.enc`.
+  Ondergronden: kaart (world-atlas 50m + `geo-lakes-rivers.json`, Natural Earth, publiek domein),
+  satelliet en nacht (NASA-beelden uit het three-globe-pakket op jsdelivr). Bevat geen persoonlijke data.
+  Link vanuit de travelmap krijgt `?v=VERSION` tegen oude cache; `index.html?zoek=Naam` opent een zoekopdracht.
 - Versienummer staat in `index.html` als `const VERSION = "JJ.MM.N"`.
   Verhoog het bij elke wijziging: JJ = jaar, MM = maand, N = volgnummer binnen die maand
   (begint weer bij 1 in een nieuwe maand). Bijvoorbeeld 26.10.1 → 26.10.2 → 26.11.1.

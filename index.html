@@ -1598,7 +1598,7 @@ function playTrip(t){
   playing.raf = requestAnimationFrame(frame);
 }
 
-const VERSION = "26.12.5";
+const VERSION = "26.12.6";
 // wereldbol altijd vers laden na een nieuwe versie (anders toont de telefoon soms nog de oude)
 if($("globe-link")) $("globe-link").href = "globe.html?v=" + VERSION;
 {
@@ -1656,6 +1656,8 @@ draw();
 setBase("map");
 // start: uitzoomen zodat alle stippen te zien zijn
 map.fitBounds(L.latLngBounds(DATA.pts.map(p => [p[0], p[1]]).concat(MANUAL.map(m => [m[4], m[5]]))), { padding:[20,20] });
+// vanuit de wereldbol: ?zoek=Plaatsnaam opent meteen de zoekresultaten
+{ const zq = new URLSearchParams(location.search).get("zoek"); if(zq){ $("q").value = zq; $("q-x").hidden = false; runSearch(); const first = $("results").querySelector(".go"); if(first) first.click(); history.replaceState(null, "", location.pathname + location.hash); } }
 </script>
 
 </body></html>
