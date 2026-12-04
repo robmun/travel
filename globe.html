@@ -13,7 +13,12 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 body{background:radial-gradient(ellipse at 50% 45%,#0b1626 0%,#060b14 55%,#03050a 100%)}
 #stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.lbl{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 7px rgba(0,0,0,.8),0 1px 2px #000;transform:translate(-50%,-140%);transition:opacity .25s;will-change:transform}
+.lbl{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;will-change:transform;visibility:hidden}
+.lbl.photo{color:#fff;letter-spacing:.02em;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 7px rgba(0,0,0,.8),0 1px 2px #000}
+.lbl.country{font:700 10px/1 Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.14em;color:#55606b;text-shadow:0 0 2px #fff,0 0 4px #fff,0 0 6px rgba(255,255,255,.9)}
+.lbl.city{font:500 11px/1 Inter,system-ui,sans-serif;color:#2a3036;text-shadow:0 0 2px #fff,0 0 4px #fff,0 0 6px rgba(255,255,255,.9);padding-left:8px}
+.lbl.city::before{content:"";position:absolute;left:0;top:50%;width:4px;height:4px;margin-top:-2px;border-radius:50%;background:#4a535c;box-shadow:0 0 0 1.5px #fff}
+.lbl.city.cap{font-weight:700}
 .close{position:fixed;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;text-decoration:none;font:300 28px/1 Inter,system-ui,sans-serif;padding-bottom:3px;box-sizing:border-box;border:1px solid rgba(255,255,255,.25);background:rgba(10,18,30,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);z-index:5;opacity:.8}
 .close:hover,.close:focus-visible{opacity:1;background:rgba(10,18,30,.8)}
 .lock[hidden]{display:none}
@@ -59,7 +64,7 @@ async function loadData(dk){
   const buf = new Uint8Array(await (await fetch("data.enc", { cache:"no-cache" })).arrayBuffer());
   const plain = await crypto.subtle.decrypt({ name:"AES-GCM", iv:buf.slice(0, 12) }, await aes(dk), buf.slice(12));
   const text = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
-  return new Function(text + "\nreturn { DATA, MANUAL };")();
+  return new Function(text + "\nreturn { DATA, MANUAL, LABELS };")();
 }
 async function keyFromPassword(pw){
   const K = await (await fetch("keys.json", { cache:"no-cache" })).json();
@@ -191,7 +196,7 @@ scene.add(camera); camera.add(sun); // licht beweegt mee, de kant die je ziet is
 // camera + besturing
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = .08;
-controls.enablePan = false; controls.minDistance = 1.25; controls.maxDistance = 6;
+controls.enablePan = false; controls.minDistance = 1.06; controls.maxDistance = 6;
 controls.rotateSpeed = .5; controls.zoomSpeed = .7;
 controls.autoRotateSpeed = .55;
 addEventListener("resize", resize); resize();
@@ -210,9 +215,9 @@ function resize(){
 }
 
 // ---------- plekken: gouden lichtzuilen ----------
-const labels = [], rings = [];
+const labels = [], rings = [], pool = [];
 let focus = null;
-function build({ DATA }){
+function build({ DATA, LABELS }){
   const agg = new Map(), perCountry = new Map();
   for(const p of DATA.pts){
     let name = DATA.places[p[12]] || ""; if(name.startsWith("bij ")) name = name.slice(4);
@@ -251,15 +256,27 @@ function build({ DATA }){
   const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(basePos, 3));
   scene.add(new THREE.Points(bg, new THREE.PointsMaterial({ map:dotTex, size:.018, transparent:true, depthWrite:false, color:0xffffff })));
 
-  // naamlabels bij de grootste plekken (niet te dicht op elkaar)
-  const box = $("labels"), chosen = [];
+  // labels, op volgorde van belang: eigen plekken, dan landen, dan steden. Hoe verder ingezoomd, hoe meer.
+  const chosen = [];
   for(const a of places){
-    if(chosen.length >= 14) break;
-    if(!a.name || chosen.some(c => c.dir.angleTo(a.dir) < .06)) continue;
-    chosen.push(a);
-    const el = document.createElement("div"); el.className = "lbl"; el.textContent = a.name; box.appendChild(el);
-    labels.push({ el, top:a.top, dir:a.dir });
+    if(chosen.length >= 90) break;
+    if(!a.name || chosen.some(c => c.dir.angleTo(a.dir) < .004)) continue;
+    const i = chosen.length; chosen.push(a);
+    labels.push({ kind:"photo", name:a.name, pos:a.top, dir:a.dir, minZ:i < 14 ? 0 : i < 40 ? 3.4 : 4.4 });
   }
+  let dn = null; try{ dn = new Intl.DisplayNames(["nl"], { type:"region" }); }catch(e){}
+  const cname = (code, en) => { try{ return dn && code && code.length === 2 ? dn.of(code) : en; }catch(e){ return en; } };
+  for(const c of [...LABELS.countries].sort((a, b) => b[4] - a[4])){
+    const minZ = c[4] >= 60 ? 1.6 : c[4] >= 12 ? 2.4 : c[4] >= 2.5 ? 3.2 : c[4] >= .4 ? 4.1 : 5;
+    const dir = vec(c[0], c[1]).normalize();
+    labels.push({ kind:"country", name:cname(c[2], c[3]), pos:dir.clone().multiplyScalar(R * 1.002), dir, minZ });
+  }
+  for(const c of [...LABELS.cities].sort((a, b) => a[3] - b[3] || b[4] - a[4])){
+    if(c[0] < -60) continue;
+    const dir = vec(c[0], c[1]).normalize();
+    labels.push({ kind:"city", cap:!!c[4], name:c[2], pos:dir.clone().multiplyScalar(R * 1.002), dir, minZ:c[3] - .4 });
+  }
+  labels.forEach(l => { l.w = l.name.length * (l.kind === "country" ? 7.6 : 6.4) + (l.kind === "city" ? 14 : 6); });
 
   // land met de meeste foto's: daar zoomt de bol op in
   const [code, c] = [...perCountry.entries()].sort((a, b) => b[1].n - a[1].n)[0];
@@ -334,16 +351,32 @@ function frame(now){
     r.mesh.material.opacity = Math.sin(f * Math.PI) * .6;
   }
   renderer.render(scene, camera);
-  // labels volgen de bol; aan de achterkant onzichtbaar
+  // labels volgen de bol; aan de achterkant onzichtbaar, overlappende labels worden weggelaten
   const camDir = camera.position.clone().normalize(), w = innerWidth, h = innerHeight;
-  const near = camera.position.length() < 2.2;
+  const z = 1.3 + Math.log2((FAR - 1) / Math.max(.01, camera.position.length() - 1));
+  const taken = []; let k = 0;
+  const free = (x, y, bw, bh) => { for(const r of taken) if(x < r[0] + r[2] && x + bw > r[0] && y < r[1] + r[3] && y + bh > r[1]) return false; taken.push([x, y, bw, bh]); return true; };
   for(const l of labels){
+    if(k >= 160) break;
+    if(z < l.minZ) continue;
     const facing = l.dir.dot(camDir);
-    tmp.copy(l.top).project(camera);
-    const vis = facing > .25 && tmp.z < 1;
-    l.el.style.opacity = vis ? Math.min(1, (facing - .25) * 4) * (near ? 1 : .9) : 0;
-    if(vis) l.el.style.transform = `translate(${(tmp.x * .5 + .5) * w}px, ${(-tmp.y * .5 + .5) * h}px) translate(-50%, -140%)`;
+    if(facing < .2) continue;
+    tmp.copy(l.pos).project(camera);
+    const sx = (tmp.x * .5 + .5) * w, sy = (-tmp.y * .5 + .5) * h;
+    if(sx < -60 || sx > w + 60 || sy < -20 || sy > h + 20) continue;
+    const bh = 14;
+    const bx = l.kind === "city" ? sx - 2 : sx - l.w / 2, by = l.kind === "photo" ? sy - bh * 1.6 : sy - bh / 2;
+    if(!free(bx - 2, by - 1, l.w + 4, bh + 2)) continue;
+    const el = pool[k] || (pool[k] = $("labels").appendChild(document.createElement("div")));
+    const cls = "lbl " + l.kind + (l.cap ? " cap" : "");
+    if(el.className !== cls) el.className = cls;
+    if(el.textContent !== l.name) el.textContent = l.name;
+    el.style.visibility = "visible";
+    el.style.opacity = Math.min(1, (facing - .2) * 5);
+    el.style.transform = `translate(${bx}px, ${by}px)`;
+    k++;
   }
+  for(let i = k; i < pool.length; i++) if(pool[i].style.visibility !== "hidden") pool[i].style.visibility = "hidden";
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
