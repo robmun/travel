@@ -961,7 +961,7 @@ const df = new Intl.DateTimeFormat("nl-NL", { day:"numeric", month:"long", year:
 const fmtD = s => { if(!s) return ""; const d = new Date(s + "T12:00:00"); return isNaN(d) ? s : df.format(d); };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-const map = L.map("map", { worldCopyJump:true, preferCanvas:true, minZoom:2, maxZoom:16, zoomSnap:.1, zoomDelta:.5, wheelPxPerZoomLevel:180, wheelDebounceTime:30 }).setView([30, 10], 2);
+const map = L.map("map", { worldCopyJump:true, preferCanvas:true, minZoom:2, maxZoom:19, zoomSnap:.1, zoomDelta:.5, wheelPxPerZoomLevel:180, wheelDebounceTime:30 }).setView([30, 10], 2);
 map.attributionControl.setPrefix(false).addAttribution("Kaart: Natural Earth");
 const renderer = L.canvas({ padding:.5 });
 
@@ -998,7 +998,7 @@ function landStyle(f){
 const attrOSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 const tiles = {
   light: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, attribution:"Kaart &copy; Esri, HERE, Garmin, &copy; OpenStreetMap" }),
-  dark:  L.layerGroup([L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom:16, attribution:"Kaart &copy; Esri" }), L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom:16, pane:"labels" })]),
+  dark:  L.layerGroup([L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, maxNativeZoom:16, attribution:"Kaart &copy; Esri" }), L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, maxNativeZoom:16, pane:"labels" })]),
   sat:   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, attribution:"Beelden &copy; Esri" }),
   satLabels: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, pane:"labels" })
 };
@@ -1143,6 +1143,51 @@ function countFor(p){
 }
 function radius(n){ return Math.min(9, 2.6 + Math.log10(n) * 2); }
 let mode = "pts", heat = null;
+// ver ingezoomd: stippen als zachte vlekken van ~100 m (zo groot als de afronding van de locaties),
+// zodat het raster van de data niet als losse puntjes opvalt
+let softOn = null, softPts = [];
+// eigen laag: zachte, doorschijnende vlekken die in elkaar overlopen
+const SoftLayer = L.Layer.extend({
+  onAdd(m){ this._c = L.DomUtil.create("canvas", "leaflet-zoom-hide soft-dots"); this._c.style.pointerEvents = "none"; this._c.style.opacity = ".5"; m.getPanes().overlayPane.prepend(this._c); m.on("moveend resize", this._draw, this); this._draw(); },
+  onRemove(m){ this._c.remove(); m.off("moveend resize", this._draw, this); },
+  _draw(){
+    const m = this._map, sz = m.getSize(), c = this._c, dpr = Math.min(2, devicePixelRatio || 1);
+    c.width = sz.x * dpr; c.height = sz.y * dpr; c.style.width = sz.x + "px"; c.style.height = sz.y + "px";
+    L.DomUtil.setPosition(c, m.containerPointToLayerPoint([0, 0]));
+    const x = c.getContext("2d"); x.scale(dpr, dpr); x.globalCompositeOperation = "lighter";
+    const mpp = 156543.03 * Math.cos(m.getCenter().lat * Math.PI / 180) / Math.pow(2, m.getZoom());
+    const b = m.getBounds().pad(.2);
+    for(const [la, lo, n] of softPts){
+      if(!b.contains([la, lo])) continue;
+      const p = m.latLngToContainerPoint([la, lo]), r = (85 + 12 * Math.log10(n)) / mpp, a = Math.min(.75, .34 + .12 * Math.log10(n));
+      const g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.55, `rgba(255,255,255,${a * .6})`); g.addColorStop(1, "rgba(255,255,255,0)");
+      x.fillStyle = g; x.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+    }
+    x.globalCompositeOperation = "source-in"; x.fillStyle = css("--dot"); x.fillRect(0, 0, sz.x, sz.y);
+  }
+});
+const softLayer = new SoftLayer();
+function softDots(){
+  const z = map.getZoom(), soft = z >= 14.5 && mode === "pts";
+  if(!soft && softOn === false) return;
+  softOn = soft;
+  const fill = css("--dot"), edge = css("--dot-edge"); softPts = [];
+  const mpp = 156543.03 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, z);
+  dotLayer.eachLayer(m => {
+    if(m._n == null) return;
+    if(soft){
+      // onzichtbaar maar klikbaar; de vlekken eronder laten zien waar je foto's maakte
+      m.setRadius(Math.max(8, 45 / mpp)); m.setStyle({ weight:0, fillOpacity:0 });
+      const ll = m.getLatLng(); softPts.push([ll.lat, ll.lng, m._n]);
+    } else {
+      m.setRadius(radius(m._n)); m.setStyle({ weight:.8, color:edge, fillColor:fill, fillOpacity:.85 });
+    }
+  });
+  if(soft){ if(map.hasLayer(softLayer)) softLayer._draw(); else softLayer.addTo(map); }
+  else if(map.hasLayer(softLayer)) map.removeLayer(softLayer);
+}
+map.on("zoomend", () => softDots());
 function draw(){
   if(playing) stopPlay(false);
   dotLayer.clearLayers();
@@ -1155,8 +1200,9 @@ function draw(){
     photos += n; places++;
     if(p[9]) cc.set(p[9], (cc.get(p[9]) || 0) + n);
     if(mode === "heat"){ heatPts.push([p[0], p[1], Math.min(1, 0.25 + Math.log10(n) / 2.5)]); continue; }
-    L.circleMarker([p[0], p[1]], { renderer, radius:radius(n), color:edge, weight:.8, fillColor:fill, fillOpacity:.85, bubblingMouseEvents:false })
-      .bindPopup(() => popup(p, n)).on("click", () => p[9] && selectCountry(p[9])).addTo(dotLayer);
+    const mk = L.circleMarker([p[0], p[1]], { renderer, radius:radius(n), color:edge, weight:.8, fillColor:fill, fillOpacity:.85, bubblingMouseEvents:false });
+    mk._n = n; mk._lat = p[0];
+    mk.bindPopup(() => popup(p, n)).on("click", () => p[9] && selectCountry(p[9])).addTo(dotLayer);
   }
   for(const m of MANUAL){
     if(!manualShown(m)) continue;
@@ -1173,6 +1219,7 @@ function draw(){
   $("t-places").textContent = nf.format(places);
   $("t-countries").textContent = nf.format(cc.size);
   drawCountries(cc);
+  softDots();
   if(typeof drawTrips === "function") drawTrips();
   if(typeof drawRoute === "function") drawRoute();
 }
@@ -1686,7 +1733,7 @@ function playTrip(t){
   playing.raf = requestAnimationFrame(frame);
 }
 
-const VERSION = "26.12.8";
+const VERSION = "26.12.9";
 // wereldbol altijd vers laden na een nieuwe versie (anders toont de telefoon soms nog de oude)
 if($("globe-link")) $("globe-link").href = "globe.html?v=" + VERSION;
 {
