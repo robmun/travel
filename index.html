@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; object-src 'none'; base-uri 'none'; form-action 'self'"><meta name="referrer" content="no-referrer"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://server.arcgisonline.com https://service.pdok.nl https://tiles.openfreemap.org; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://tiles.openfreemap.org; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'"><meta name="referrer" content="no-referrer"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
@@ -830,6 +830,16 @@ button:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
 .share-box .btns{display:flex;gap:8px;flex-wrap:wrap}
 .share-box button.b{font:700 .82rem var(--font-body);padding:7px 12px;border:0;border-radius:7px;background:var(--dot);color:#fff;cursor:pointer}
 .share-box button.b2{background:var(--chip);color:var(--ink);border:1px solid var(--line)}
+.settings{margin-top:10px;font-size:.84rem}
+.settings summary{cursor:pointer;color:var(--muted);font-weight:700;font-size:.8rem;list-style:none}
+.settings summary::before{content:"⚙ ";}
+.settings summary::-webkit-details-marker{display:none}
+.settings .set-body{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.settings .set-h{margin:4px 0 0;font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.settings label{display:block;padding-left:24px;text-indent:-24px}
+.settings label input{margin:0 6px 0 0;vertical-align:-1px}
+.settings .m{color:var(--muted);font-size:.76rem}
+.wx{color:var(--muted);font-size:.8rem}
 .share-note{margin:10px 0 0;font-size:.8rem;border:1px solid var(--dot);border-radius:8px;padding:6px 10px;color:var(--ink)}
 
 /* zoeken */
@@ -893,6 +903,19 @@ button:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
         <button id="b-sat" aria-pressed="false">Satelliet</button>
       </div>
     </div>
+    <details class="settings" id="settings">
+      <summary>Kaartinstellingen</summary>
+      <div class="set-body">
+        <p class="set-h">Kaart</p>
+        <label><input type="radio" name="mstyle" value="ofm"> OpenFreeMap <span class="m">(nieuw, scherp, Nederlandse namen)</span></label>
+        <label><input type="radio" name="mstyle" value="esri"> Esri <span class="m">(klassiek)</span></label>
+        <p class="set-h">Satelliet</p>
+        <label><input type="checkbox" id="set-nl"> Luchtfoto's van Nederland <span class="m">(8 cm, PDOK)</span></label>
+        <p class="set-h">Reizen</p>
+        <label><input type="checkbox" id="set-weather"> Weer tonen <span class="m">(Open-Meteo)</span></label>
+        <button class="link" id="set-reset">Terug naar de oude instellingen</button>
+      </div>
+    </details>
     <p class="note" id="base-note" hidden>De kaartbeelden konden niet worden geladen. Controleer je internetverbinding of kies Eenvoudig.</p>
   </section>
   <section>
@@ -980,6 +1003,45 @@ const tiles = {
   satLabels: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, pane:"labels" })
 };
 let base = "simple", tilesWork = null;
+// ---------- instellingen (altijd terug te zetten) ----------
+const SET_KEY = "tm-settings", SET_DEFAULT = { mapStyle:"ofm", nlPhoto:true, weather:true }, SET_OLD = { mapStyle:"esri", nlPhoto:false, weather:false };
+let SET = { ...SET_DEFAULT };
+try{ Object.assign(SET, JSON.parse(localStorage.getItem(SET_KEY) || "{}")); }catch(e){}
+const saveSet = () => { try{ localStorage.setItem(SET_KEY, JSON.stringify(SET)); }catch(e){} };
+// luchtfoto's van Nederland (Beeldmateriaal Nederland via PDOK), alleen binnen Nederland
+const nlPhoto = L.tileLayer("https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg", {
+  minZoom:8, maxZoom:19, maxNativeZoom:19, bounds:[[50.70, 3.20], [53.70, 7.25]], attribution:"Luchtfoto &copy; Beeldmateriaal Nederland via PDOK (CC BY 4.0)"
+});
+// OpenFreeMap (vectorkaart via MapLibre), pas geladen als hij nodig is
+let ofmLayer = null, ofmTheme = null, ofmLoading = null, ofmFailed = false;
+const loadScript = src => new Promise((ok, no) => { const e = document.createElement("script"); e.src = src; e.onload = ok; e.onerror = no; document.head.appendChild(e); });
+function loadOfm(){
+  if(ofmLoading) return ofmLoading;
+  const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "lib/maplibre-gl-4.7.1.css"; document.head.appendChild(css);
+  return (ofmLoading = loadScript("lib/maplibre-gl-4.7.1-csp.js").then(() => { maplibregl.setWorkerUrl("lib/maplibre-gl-4.7.1-csp-worker.js"); return loadScript("lib/leaflet-maplibre-gl-0.0.22.js"); }));
+}
+function ofmFallback(){
+  if(ofmFailed) return; ofmFailed = true;
+  $("base-note").textContent = "OpenFreeMap is nu niet bereikbaar; de klassieke kaart wordt getoond.";
+  $("base-note").hidden = false;
+  if(base === "map") setBase("map");
+}
+function showOfm(){
+  const theme = isDark() ? "dark" : "liberty";
+  if(ofmLayer && ofmTheme === theme){ ofmLayer.addTo(map); return; }
+  loadOfm().then(() => {
+    if(base !== "map" || SET.mapStyle !== "ofm" || ofmFailed) return;
+    if(ofmLayer) map.removeLayer(ofmLayer);
+    ofmTheme = theme;
+    ofmLayer = L.maplibreGL({ style:"lib/ofm-" + theme + ".json", attribution:'Kaart: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; OpenMapTiles &copy; OpenStreetMap' });
+    ofmLayer.addTo(map);
+    let ok = false;
+    const gl = ofmLayer.getMaplibreMap();
+    gl.on("data", e => { if(e.dataType === "source" && e.isSourceLoaded) ok = true; });
+    gl.on("error", () => { if(!ok) ofmFallback(); });
+    setTimeout(() => { if(!ok && base === "map" && SET.mapStyle === "ofm") ofmFallback(); }, 12000);
+  }).catch(ofmFallback);
+}
 function isDark(){ const t = document.documentElement.getAttribute("data-theme"); return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
 function tilesFailed(){
   if(tilesWork) return;
@@ -993,16 +1055,26 @@ function setBase(b){
   if(b !== "simple" && tilesWork === false) b = "simple";
   base = b;
   Object.values(tiles).forEach(t => map.removeLayer(t));
+  map.removeLayer(nlPhoto); if(ofmLayer) map.removeLayer(ofmLayer);
   if(b === "simple"){ if(!map.hasLayer(landLayer)) landLayer.addTo(map); }
   else {
     map.removeLayer(landLayer);
-    if(b === "map") (isDark() ? tiles.dark : tiles.light).addTo(map);
-    else { tiles.sat.addTo(map); tiles.satLabels.addTo(map); }
+    if(b === "map"){ if(SET.mapStyle === "ofm" && !ofmFailed) showOfm(); else (isDark() ? tiles.dark : tiles.light).addTo(map); }
+    else { tiles.sat.addTo(map); if(SET.nlPhoto) nlPhoto.addTo(map); tiles.satLabels.addTo(map); }
   }
   ["simple","map","sat"].forEach(k => $("b-" + k).setAttribute("aria-pressed", k === b));
   drawLabels();
 }
 ["simple","map","sat"].forEach(k => $("b-" + k).onclick = () => setBase(k));
+function syncSettings(){
+  document.querySelectorAll("input[name=mstyle]").forEach(r => r.checked = r.value === SET.mapStyle);
+  $("set-nl").checked = SET.nlPhoto; $("set-weather").checked = SET.weather;
+}
+document.querySelectorAll("input[name=mstyle]").forEach(r => r.onchange = () => { SET.mapStyle = r.value; ofmFailed = false; $("base-note").hidden = true; saveSet(); if(base === "map") setBase("map"); });
+$("set-nl").onchange = e => { SET.nlPhoto = e.target.checked; saveSet(); if(base === "sat") setBase("sat"); };
+$("set-weather").onchange = e => { SET.weather = e.target.checked; saveSet(); drawTrips(); };
+$("set-reset").onclick = () => { SET = { ...SET_OLD }; saveSet(); syncSettings(); ofmFailed = false; setBase(base); drawTrips(); };
+syncSettings();
 function setMode(m){
   mode = m;
   $("v-pts").setAttribute("aria-pressed", m === "pts");
@@ -1287,6 +1359,20 @@ for(const t of TRIP_LIST){
   t.short = !t.manual.length && t.n < 20;
 }
 TRIP_LIST.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+// ---------- weer per reisdag (vooraf opgehaald bij Open-Meteo, zit versleuteld in de data) ----------
+const WX = typeof WEATHER !== "undefined" ? WEATHER : {};
+const wxIcon = c => c == null ? "" : c === 0 ? "☀️" : c <= 2 ? "🌤️" : c === 3 ? "☁️" : c <= 48 ? "🌫️" : c <= 57 ? "🌦️" : c <= 67 ? "🌧️" : c <= 77 ? "🌨️" : c <= 82 ? "🌦️" : c <= 86 ? "🌨️" : "⛈️";
+const wxText = c => c == null ? "" : c === 0 ? "zonnig" : c <= 2 ? "licht bewolkt" : c === 3 ? "bewolkt" : c <= 48 ? "mist" : c <= 57 ? "motregen" : c <= 67 ? "regen" : c <= 77 ? "sneeuw" : c <= 82 ? "buien" : c <= 86 ? "sneeuwbuien" : "onweer";
+const wxDays = t => (SET.weather && t.s && WX[t.s + "|" + t.e]) || null;
+function wxDay(t, day){ const w = wxDays(t); if(!w) return null; return w.find(x => x[0] === day) || null; }
+function wxSummary(t){
+  const w = wxDays(t); if(!w || !w.length) return "";
+  const tmax = Math.round(w.reduce((a, x) => a + x[2], 0) / w.length);
+  const rain = w.filter(x => x[4] >= 1).length;
+  const cnt = {}; for(const x of w){ const k = wxIcon(x[1]); cnt[k] = (cnt[k] || 0) + 1; }
+  const icon = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+  return `${icon} gem. ${tmax}°` + (w.length > 1 ? (rain ? ` · ${rain} ${rain === 1 ? "regendag" : "regendagen"}` : " · droog") : (w[0][4] >= 1 ? ` · ${Math.round(w[0][4])} mm` : ""));
+}
 let showAllTrips = false, showShort = false;
 function tripVisible(t){
   if(selCountry && !t.cc.some(c => c[0] === selCountry)) return false;
@@ -1315,6 +1401,7 @@ function drawTrips(){
     if(t.n) bits.push(`${nf.format(t.n)} foto${t.n === 1 ? "" : "'s"}`); else bits.push("zelf toegevoegd");
     b.querySelector(".d").textContent = bits.join(" · ");
     b.querySelector(".p").textContent = t.places.slice(0, 5).join(", ");
+    const wx = wxSummary(t); if(wx){ const x = document.createElement("span"); x.className = "d wx"; x.textContent = wx; b.appendChild(x); }
     if(t === activeTrip) b.classList.add("sel");
     b.onclick = () => selectTrip(t === activeTrip ? null : t);
     li.appendChild(b); ul.appendChild(li);
@@ -1342,6 +1429,7 @@ function drawTrips(){
     const gq = activeTrip.title + " " + (activeTrip.s ? activeTrip.s.slice(0, 4) : activeTrip.year);
     on.innerHTML = `<span>Je ziet alleen: <b></b></span><span class="acts">${canPlay ? '<button class="link" id="trip-play">▶ Speel reis af</button>' : ""}${VIEW === "own" ? `<a class="link" href="${gPhotos(gq)}" target="_blank" rel="noopener">Google Foto's</a>` : ""}<button class="link" id="trip-x">Toon alles</button></span>`;
     on.querySelector("b").textContent = `${activeTrip.title}, ${activeTrip.when}`;
+    { const wx = wxSummary(activeTrip); if(wx){ const x = document.createElement("span"); x.className = "wx"; x.textContent = wx; on.querySelector("span").appendChild(document.createTextNode(" ")); on.querySelector("span").appendChild(x); } }
     $("trip-x").onclick = () => selectTrip(null);
     if(canPlay) $("trip-play").onclick = () => playTrip(activeTrip);
   } else on.hidden = true;
@@ -1575,7 +1663,7 @@ function playTrip(t){
     const day = Math.round((D(s.day) - D(t.s)) / 864e5) + 1;
     hud.innerHTML = done
       ? `<span><b>${escH(t.title)}</b> · ${total} dagen, ${st.length} plaatsen</span><button class="link" id="play-again">Opnieuw</button><button class="link" id="play-stop">Sluiten</button>`
-      : `<span><b>Dag ${Math.max(1, day)}</b> van ${total} · ${escH(dShort.format(D(s.day)))} · ${escH(s.name)}</span><button class="link" id="play-stop">Stop</button>`;
+      : `<span><b>Dag ${Math.max(1, day)}</b> van ${total} · ${escH(dShort.format(D(s.day)))} · ${escH(s.name)}${(w => w ? ` · ${w[1] == null ? "" : wxIcon(w[1]) + " "}${Math.round(w[2])}°` : "")(wxDay(t, s.day))}</span><button class="link" id="play-stop">Stop</button>`;
     $("play-stop").onclick = () => stopPlay();
     if(done) $("play-again").onclick = () => playTrip(t);
   };
@@ -1598,7 +1686,7 @@ function playTrip(t){
   playing.raf = requestAnimationFrame(frame);
 }
 
-const VERSION = "26.12.7";
+const VERSION = "26.12.8";
 // wereldbol altijd vers laden na een nieuwe versie (anders toont de telefoon soms nog de oude)
 if($("globe-link")) $("globe-link").href = "globe.html?v=" + VERSION;
 {
@@ -1607,6 +1695,7 @@ if($("globe-link")) $("globe-link").href = "globe.html?v=" + VERSION;
   $("meta").textContent = (last ? `Foto's t/m ${fmtD(last)} · ` : "") + `versie ${VERSION}`;
 }
 $("note").textContent = `Gebaseerd op ${nf.format(DATA.records)} bestanden uit mijn eigen archief en Google Foto's van ${DATA.g.from.slice(0,4)} tot nu, samen ${nf.format(DATA.total)} foto's met GPS-locatie. Foto's die vlak bij elkaar zijn gemaakt (binnen zo'n 100 meter) vormen samen één stip. Een stip met een donkere rand is een plek die ik zelf heb toegevoegd, zonder foto's. Klik op een stip voor details.`;
+if(Object.keys(WX).length) $("note").textContent += " Weer: Open-Meteo (CC BY 4.0).";
 
 // thema-wissel volgen
 function restyle(){ landLayer.setStyle(landStyle); if(base === "map") setBase("map"); draw(); }
@@ -1746,7 +1835,7 @@ map.fitBounds(L.latLngBounds(DATA.pts.map(p => [p[0], p[1]]).concat(MANUAL.map(m
 
   // deel van de data: alleen een reis, land of jaren
   function subset(scope){
-    if(scope.kind === "all") return `const WORLD = ${JSON.stringify(WORLD)};\nconst LABELS = ${JSON.stringify(LABELS)};\nconst DATA = ${JSON.stringify(DATA)};\nconst TRIPS = ${JSON.stringify(TRIPS)};\nconst MANUAL = ${JSON.stringify(MANUAL)};\nconst SHARE_LABEL = "";\n`;
+    if(scope.kind === "all") return `const WORLD = ${JSON.stringify(WORLD)};\nconst LABELS = ${JSON.stringify(LABELS)};\nconst DATA = ${JSON.stringify(DATA)};\nconst TRIPS = ${JSON.stringify(TRIPS)};\nconst MANUAL = ${JSON.stringify(MANUAL)};\nconst WEATHER = ${JSON.stringify(typeof WEATHER !== "undefined" ? WEATHER : {})};\nconst SHARE_LABEL = "";\n`;
     const old = DATA.pts, idxMap = new Map(), pts = [], placeMap = new Map(), places = [];
     const Y = scope.kind === "years" ? new Set(scope.ys) : null;
     const tripSet = scope.kind === "trip" ? new Set(TRIPS[scope.idx][4]) : null;
@@ -1787,7 +1876,9 @@ map.fitBounds(L.latLngBounds(DATA.pts.map(p => [p[0], p[1]]).concat(MANUAL.map(m
     else if(Y) manual = MANUAL.filter(m => Y.has(m[3]));
     else if(tripSet){ const t = TRIPS[scope.idx]; manual = MANUAL.filter(m => m[3] && t[3].some(c => c[0] === m[1]) && (+t[0].slice(0, 4) === m[3] || +t[1].slice(0, 4) === m[3])); }
     const data = { pts, countries, total, records:total, skipped:0, places, g:{ withLoc:0, noLoc:0, removed:0, added:0, from:from || "", to:to || "" } };
-    return `const WORLD = ${JSON.stringify(WORLD)};\nconst LABELS = ${JSON.stringify(LABELS)};\nconst DATA = ${JSON.stringify(data)};\nconst TRIPS = ${JSON.stringify(trips)};\nconst MANUAL = ${JSON.stringify(manual)};\nconst SHARE_LABEL = ${JSON.stringify(scope.label)};\n`;
+    const W = typeof WEATHER !== "undefined" ? WEATHER : {}, wx = {};
+    for(const t of trips){ const k = t[0] + "|" + t[1]; if(W[k]) wx[k] = W[k]; }
+    return `const WORLD = ${JSON.stringify(WORLD)};\nconst LABELS = ${JSON.stringify(LABELS)};\nconst DATA = ${JSON.stringify(data)};\nconst TRIPS = ${JSON.stringify(trips)};\nconst MANUAL = ${JSON.stringify(manual)};\nconst WEATHER = ${JSON.stringify(wx)};\nconst SHARE_LABEL = ${JSON.stringify(scope.label)};\n`;
   }
 
   function owner(dk){

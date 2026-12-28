@@ -16,7 +16,15 @@
   Viewers lezen via raw.githubusercontent.com. Verlopen links: opgeruimd door de pagina zelf en door de
   workflow in travel-shares (met keepalive tegen uitschakelen na 60 dagen).
 - Bibliotheken en kaartbeelden staan zelf in `lib/` en `img/`; beide pagina's hebben een CSP die
-  alleen de eigen site, GitHub (API/raw), Google Fonts en Esri-tegels toestaat. Geen externe scripts toevoegen.
+  alleen de eigen site, GitHub (API/raw), Google Fonts en kaarttegels (Esri, PDOK, OpenFreeMap) toestaat.
+  Geen externe scripts toevoegen; nieuwe bronnen ook in de CSP zetten.
+- Kaartinstellingen (⚙ onder Weergave, opgeslagen in localStorage `tm-settings`): kaartstijl
+  OpenFreeMap (standaard, MapLibre CSP-build + `lib/ofm-*.json` met Nederlandse namen; valt bij storing
+  automatisch terug op Esri) of Esri (klassiek); PDOK-luchtfoto's binnen Nederland bij Satelliet; weer aan/uit.
+  "Terug naar de oude instellingen" zet alles op Esri, geen luchtfoto, geen weer.
+- Herstelpunt: branch `herstelpunt-26.12.7` = versie vóór OpenFreeMap/PDOK/weer.
+- Weer: `tools/weather.py` haalt per reisdag het weer op bij Open-Meteo (archief) en zet `const WEATHER`
+  in data.js (daarna `encrypt`). Nooit live vanuit de browser ophalen (privacy).
 - `globe.html`: 3D-wereldbol (three.js 0.160 via jsdelivr), gebruikt dezelfde sleutel (`tm-key`) en `data.enc`.
   Ondergronden: kaart (world-atlas 50m + `geo-lakes-rivers.json`, Natural Earth, publiek domein),
   satelliet en nacht (NASA-beelden uit het three-globe-pakket op jsdelivr). Bevat geen persoonlijke data.
