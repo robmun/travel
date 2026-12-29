@@ -1410,13 +1410,15 @@ TRIP_LIST.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
 const WX = typeof WEATHER !== "undefined" ? WEATHER : {};
 const wxIcon = c => c == null ? "" : c === 0 ? "☀️" : c <= 2 ? "🌤️" : c === 3 ? "☁️" : c <= 48 ? "🌫️" : c <= 57 ? "🌦️" : c <= 67 ? "🌧️" : c <= 77 ? "🌨️" : c <= 82 ? "🌦️" : c <= 86 ? "🌨️" : "⛈️";
 const wxText = c => c == null ? "" : c === 0 ? "zonnig" : c <= 2 ? "licht bewolkt" : c === 3 ? "bewolkt" : c <= 48 ? "mist" : c <= 57 ? "motregen" : c <= 67 ? "regen" : c <= 77 ? "sneeuw" : c <= 82 ? "buien" : c <= 86 ? "sneeuwbuien" : "onweer";
+// regen/onweer-icoon alleen bij echte neerslag (vanaf 1 mm); anders licht bewolkt
+const dayIcon = x => x[1] >= 51 && x[4] < 1 ? "🌤️" : wxIcon(x[1]);
 const wxDays = t => (SET.weather && t.s && WX[t.s + "|" + t.e]) || null;
 function wxDay(t, day){ const w = wxDays(t); if(!w) return null; return w.find(x => x[0] === day) || null; }
 function wxSummary(t){
   const w = wxDays(t); if(!w || !w.length) return "";
   const tmax = Math.round(w.reduce((a, x) => a + x[2], 0) / w.length);
   const rain = w.filter(x => x[4] >= 1).length;
-  const cnt = {}; for(const x of w){ const k = wxIcon(x[1]); cnt[k] = (cnt[k] || 0) + 1; }
+  const cnt = {}; for(const x of w){ const k = dayIcon(x); cnt[k] = (cnt[k] || 0) + 1; }
   const icon = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
   return `${icon} gem. ${tmax}°` + (w.length > 1 ? (rain ? ` · ${rain} ${rain === 1 ? "regendag" : "regendagen"}` : " · droog") : (w[0][4] >= 1 ? ` · ${Math.round(w[0][4])} mm` : ""));
 }
@@ -1710,7 +1712,7 @@ function playTrip(t){
     const day = Math.round((D(s.day) - D(t.s)) / 864e5) + 1;
     hud.innerHTML = done
       ? `<span><b>${escH(t.title)}</b> · ${total} dagen, ${st.length} plaatsen</span><button class="link" id="play-again">Opnieuw</button><button class="link" id="play-stop">Sluiten</button>`
-      : `<span><b>Dag ${Math.max(1, day)}</b> van ${total} · ${escH(dShort.format(D(s.day)))} · ${escH(s.name)}${(w => w ? ` · ${w[1] == null ? "" : wxIcon(w[1]) + " "}${Math.round(w[2])}°` : "")(wxDay(t, s.day))}</span><button class="link" id="play-stop">Stop</button>`;
+      : `<span><b>Dag ${Math.max(1, day)}</b> van ${total} · ${escH(dShort.format(D(s.day)))} · ${escH(s.name)}${(w => w ? ` · ${w[1] == null ? "" : dayIcon(w) + " "}${Math.round(w[2])}°` : "")(wxDay(t, s.day))}</span><button class="link" id="play-stop">Stop</button>`;
     $("play-stop").onclick = () => stopPlay();
     if(done) $("play-again").onclick = () => playTrip(t);
   };
@@ -1733,7 +1735,7 @@ function playTrip(t){
   playing.raf = requestAnimationFrame(frame);
 }
 
-const VERSION = "26.12.10";
+const VERSION = "26.12.11";
 // wereldbol altijd vers laden na een nieuwe versie (anders toont de telefoon soms nog de oude)
 if($("globe-link")) $("globe-link").href = "globe.html?v=" + VERSION;
 {

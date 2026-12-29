@@ -603,7 +603,7 @@ function wxLine(t){
   let on = true; try{ on = JSON.parse(localStorage.getItem("tm-settings") || "{}").weather !== false; }catch(e){}
   const w = on && WXD[t.s + "|" + t.e]; if(!w || !w.length) return "";
   const ic = c => c === 0 ? "☀️" : c <= 2 ? "🌤️" : c === 3 ? "☁️" : c <= 48 ? "🌫️" : c <= 57 ? "🌦️" : c <= 67 ? "🌧️" : c <= 77 ? "🌨️" : c <= 82 ? "🌦️" : c <= 86 ? "🌨️" : "⛈️";
-  const days = w.slice(0, 10).map(x => `<span title="${esc(x[0])}">${ic(x[1])}<br>${Math.round(x[2])}°</span>`).join("");
+  const days = w.slice(0, 10).map(x => `<span title="${esc(x[0])}">${x[1] >= 51 && x[4] < 1 ? "🌤️" : ic(x[1])}<br>${Math.round(x[2])}°</span>`).join("");
   return `<div class="wxrow">${days}</div>`;
 }
 function playTrip(t){
