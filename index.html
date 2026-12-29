@@ -1176,8 +1176,11 @@ function softDots(){
   const mpp = 156543.03 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, z);
   dotLayer.eachLayer(m => {
     if(m._n == null) return;
-    if(soft){
-      // onzichtbaar maar klikbaar; de vlekken eronder laten zien waar je foto's maakte
+    if(soft && m._fine){
+      // nauwkeurige locaties: gewone, iets kleinere stippen
+      m.setRadius(Math.max(3, radius(m._n) * .8)); m.setStyle({ weight:.8, color:edge, fillColor:fill, fillOpacity:.85 });
+    } else if(soft){
+      // afgeronde oude locaties: onzichtbaar maar klikbaar; de vlekken eronder laten zien waar je foto's maakte
       m.setRadius(Math.max(8, 45 / mpp)); m.setStyle({ weight:0, fillOpacity:0 });
       const ll = m.getLatLng(); softPts.push([ll.lat, ll.lng, m._n]);
     } else {
@@ -1201,7 +1204,7 @@ function draw(){
     if(p[9]) cc.set(p[9], (cc.get(p[9]) || 0) + n);
     if(mode === "heat"){ heatPts.push([p[0], p[1], Math.min(1, 0.25 + Math.log10(n) / 2.5)]); continue; }
     const mk = L.circleMarker([p[0], p[1]], { renderer, radius:radius(n), color:edge, weight:.8, fillColor:fill, fillOpacity:.85, bubblingMouseEvents:false });
-    mk._n = n; mk._lat = p[0];
+    mk._n = n; mk._lat = p[0]; mk._fine = (p[10] || 0) > 0; // nauwkeurig (Google Foto's) of afgerond (oud archief)
     mk.bindPopup(() => popup(p, n)).on("click", () => p[9] && selectCountry(p[9])).addTo(dotLayer);
   }
   for(const m of MANUAL){
@@ -1735,7 +1738,7 @@ function playTrip(t){
   playing.raf = requestAnimationFrame(frame);
 }
 
-const VERSION = "26.12.11";
+const VERSION = "26.12.12";
 // wereldbol altijd vers laden na een nieuwe versie (anders toont de telefoon soms nog de oude)
 if($("globe-link")) $("globe-link").href = "globe.html?v=" + VERSION;
 {
@@ -1743,7 +1746,9 @@ if($("globe-link")) $("globe-link").href = "globe.html?v=" + VERSION;
   for(const p of DATA.pts) if(p[8] && p[8] > last) last = p[8];
   $("meta").textContent = (last ? `Foto's t/m ${fmtD(last)} · ` : "") + `versie ${VERSION}`;
 }
-$("note").textContent = `Gebaseerd op ${nf.format(DATA.records)} bestanden uit mijn eigen archief en Google Foto's van ${DATA.g.from.slice(0,4)} tot nu, samen ${nf.format(DATA.total)} foto's met GPS-locatie. Foto's die vlak bij elkaar zijn gemaakt (binnen zo'n 100 meter) vormen samen één stip. Een stip met een donkere rand is een plek die ik zelf heb toegevoegd, zonder foto's. Klik op een stip voor details.`;
+$("note").textContent = DATA.src
+  ? `Gebaseerd op ${nf.format(DATA.total)} foto's met locatie: ${nf.format(DATA.src.google)} uit Google Foto's, nauwkeurig tot op zo'n 30 meter, en ${nf.format(DATA.src.archive)} uit mijn eigen archief, afgerond op zo'n 100 meter (die zie je bij ver inzoomen als zachte vlekken). Een stip met een donkere rand is een plek die ik zelf heb toegevoegd, zonder foto's. Klik op een stip voor details.`
+  : `Gebaseerd op ${nf.format(DATA.records)} bestanden uit mijn eigen archief en Google Foto's van ${DATA.g.from.slice(0,4)} tot nu, samen ${nf.format(DATA.total)} foto's met GPS-locatie. Foto's die vlak bij elkaar zijn gemaakt (binnen zo'n 100 meter) vormen samen één stip. Een stip met een donkere rand is een plek die ik zelf heb toegevoegd, zonder foto's. Klik op een stip voor details.`;
 if(Object.keys(WX).length) $("note").textContent += " Weer: Open-Meteo (CC BY 4.0).";
 
 // thema-wissel volgen
