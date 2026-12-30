@@ -868,17 +868,127 @@ button:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
 .play-hud .link{font-size:.84rem}
 .trip-on .acts{display:flex;gap:14px;flex-wrap:wrap}
 .pop-g{display:block;margin-top:4px}
+
+/* ================= Liquid Glass (schakelbaar via ⚙ → Vormgeving) ================= */
+.gbar,.gpop,.sheet-handle,.info-btn,.glass-only{display:none}
+body.glass .glass-only{display:block}
+body.glass{
+  --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --font-body:var(--ui); --font-display:var(--ui); --font-data:var(--ui);
+  --glass:rgba(255,255,255,.58); --glass-strong:rgba(255,255,255,.78); --glass-edge:rgba(255,255,255,.7);
+  --glass-tint:rgba(127,140,150,.13); --glass-blur:saturate(180%) blur(22px);
+  --glass-shadow:0 10px 36px rgba(15,25,35,.18),0 1.5px 0 rgba(255,255,255,.55) inset,0 -1px 0 rgba(0,0,0,.04) inset;
+  --pw:min(372px,calc(100vw - 140px)); --r:24px;
+  --spring:cubic-bezier(.2,.9,.28,1.06);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme=light]) body.glass{ --glass:rgba(28,33,40,.55); --glass-strong:rgba(30,35,42,.8); --glass-edge:rgba(255,255,255,.14); --glass-tint:rgba(255,255,255,.08); --glass-shadow:0 10px 36px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.12) inset } }
+:root[data-theme=dark] body.glass{ --glass:rgba(28,33,40,.55); --glass-strong:rgba(30,35,42,.8); --glass-edge:rgba(255,255,255,.14); --glass-tint:rgba(255,255,255,.08) }
+/* boven satelliet/luchtfoto: donkerder glas voor leesbaarheid */
+body.glass[data-base=sat]{ --glass:rgba(22,27,33,.5); --glass-strong:rgba(24,29,36,.78); --glass-edge:rgba(255,255,255,.16); --glass-tint:rgba(255,255,255,.09); --ink:#f1f4f6; --muted:#b9c4cb; --line:rgba(255,255,255,.14); --chip:rgba(255,255,255,.1); --panel:#20262d }
+body.glass.solid{ --glass:var(--panel); --glass-strong:var(--panel); --glass-blur:none }
+@media (prefers-reduced-transparency: reduce){ body.glass{ --glass:var(--panel); --glass-strong:var(--panel); --glass-blur:none } }
+
+/* kaart over het hele scherm */
+body.glass .app{display:block;height:100dvh}
+body.glass #map{position:fixed!important;inset:0;height:auto;z-index:0}
+body.glass .splitter, body.glass .panel-toggle{display:none!important}
+
+/* zwevend glazen paneel */
+body.glass aside{position:fixed;z-index:1000;top:16px;left:16px;bottom:16px;width:var(--pw);
+  background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-edge);border-radius:var(--r);box-shadow:var(--glass-shadow);
+  padding:18px 18px 22px;gap:18px;overflow-y:auto;overscroll-behavior:contain;
+  transition:transform .42s var(--spring),opacity .3s,height .42s var(--spring)}
+body.glass.panel-hidden aside{transform:translateX(calc(-100% - 28px));opacity:0;pointer-events:none}
+body.glass aside section{border:0}
+body.glass h1{font:700 1.45rem/1.1 var(--ui);letter-spacing:-.02em}
+body.glass h2{font:600 .7rem/1 var(--ui);letter-spacing:.06em;color:var(--muted)}
+body.glass .h1row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+body.glass .info-btn{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;border:0;background:var(--glass-tint);color:var(--muted);font:italic 700 15px/1 Georgia,serif;cursor:pointer}
+body.glass .lede{display:none}
+body.glass header.show-lede .lede{display:block}
+body.glass .totals b{font:700 1.65rem/1.05 var(--ui);letter-spacing:-.03em}
+body.glass .totals span{font-size:.72rem}
+body.glass .sec-view .segs, body.glass .sec-view > h2{display:none}
+/* jaren als rustige, horizontaal scrollende strook */
+body.glass .years{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px;scroll-snap-type:x proximity;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent)}
+body.glass .years::-webkit-scrollbar{display:none}
+body.glass .years button{flex:none;scroll-snap-align:start;border:0;background:var(--glass-tint);font:600 .8rem var(--ui);padding:6px 11px}
+body.glass .years button.been{background:color-mix(in srgb,var(--dot) 18%,transparent);box-shadow:none}
+body.glass .search{background:var(--glass-tint);border:0;border-radius:14px}
+body.glass .trips button,body.glass .countries button,body.glass .results li,body.glass .places button{border-radius:12px}
+body.glass .trips button:hover,body.glass .countries button:hover,body.glass .results li:hover{background:var(--glass-tint)}
+body.glass .trips button.sel,body.glass .countries button.sel{background:var(--glass-tint);box-shadow:inset 3px 0 0 var(--dot)}
+body.glass .trip-on,body.glass .share-box,body.glass .settings .set-body,body.glass .added{background:var(--glass-tint);border:0;border-radius:16px}
+body.glass .settings summary{color:var(--ink)}
+
+/* glazen pop-ups en kaartjes */
+body.glass .leaflet-popup-content-wrapper{background:var(--glass-strong);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:1px solid var(--glass-edge);border-radius:18px;box-shadow:var(--glass-shadow);color:var(--ink);animation:gpop .26s var(--spring)}
+body.glass .leaflet-popup-tip{background:var(--glass-strong)}
+body.glass .pop-n{font:700 1.05rem var(--ui)}
+@keyframes gpop{from{transform:scale(.9) translateY(6px);opacity:0}}
+body.glass .leaflet-control-zoom{border:1px solid var(--glass-edge)!important;border-radius:16px!important;overflow:hidden;box-shadow:var(--glass-shadow)!important;background:var(--glass)!important;-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+body.glass .leaflet-control-zoom a{background:transparent!important;color:var(--ink)!important;border-color:var(--glass-edge)!important;width:36px!important;height:36px!important;line-height:36px!important}
+body.glass .leaflet-bottom.leaflet-right{margin-bottom:6px}
+body.glass .play-hud{background:var(--glass-strong);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:1px solid var(--glass-edge);border-radius:18px;box-shadow:var(--glass-shadow)}
+
+/* zwevende bedieningsbalk */
+body.glass .gbar{display:flex;position:fixed;z-index:1001;bottom:calc(18px + env(safe-area-inset-bottom));
+  left:calc((16px + var(--pw)) + (100vw - 16px - var(--pw)) / 2);transform:translateX(-50%);
+  gap:4px;padding:6px;border-radius:999px;background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);transition:transform .42s var(--spring),opacity .3s,left .42s var(--spring)}
+body.glass.panel-hidden .gbar{left:50%}
+body.glass .gbar button,body.glass .gbar a{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--ink);cursor:pointer;transition:background .2s}
+body.glass .gbar [hidden]{display:none}
+body.glass .gbar button:hover,body.glass .gbar a:hover{background:var(--glass-tint)}
+body.glass .gbar button[aria-pressed=true],body.glass .gbar button[aria-expanded=true]{background:var(--dot);color:#fff}
+body.glass .gbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.glass.moving .gbar{transform:translateX(-50%) scale(.84);opacity:.55}
+body.glass .gpop{display:flex;position:fixed;z-index:1002;gap:4px;padding:6px;border-radius:20px;background:var(--glass-strong);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);transform-origin:bottom center;animation:gpop .26s var(--spring)}
+body.glass .gpop[hidden]{display:none}
+body.glass .gpop button{border:0;background:transparent;color:var(--ink);font:600 .86rem var(--ui);padding:10px 14px;border-radius:14px;cursor:pointer}
+body.glass .gpop button[aria-checked=true]{background:var(--dot);color:#fff}
+
+/* iPhone rechtop: paneel wordt een onderblad met drie standen, knoppen rechtsboven */
+@media (max-width:760px) and (orientation:portrait){
+  body.glass aside{top:auto;left:6px;right:6px;bottom:0;width:auto;height:var(--sheet,168px);border-radius:var(--r) var(--r) 0 0;
+    padding:6px 16px calc(18px + env(safe-area-inset-bottom));border-bottom:0;overflow-y:auto}
+  body.glass aside.peek{overflow:hidden}
+  body.glass .sheet-handle{display:flex;justify-content:center;padding:4px 0 8px;margin:0 -16px;cursor:grab;touch-action:none;position:sticky;top:-6px;z-index:2}
+  body.glass .sheet-handle span{width:40px;height:5px;border-radius:3px;background:var(--muted);opacity:.45}
+  body.glass header{touch-action:none}
+  body.glass .gbar{flex-direction:column;left:auto;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));bottom:auto;transform:none}
+  body.glass.moving .gbar{transform:scale(.84);opacity:.55}
+  body.glass #g-panel{display:none}
+  body.glass .leaflet-control-zoom{display:none}
+  body.glass .gpop{flex-direction:column;transform-origin:top right}
+}
+/* iPhone liggend: smal zwevend paneel links, knoppen rechts */
+@media (orientation:landscape) and (max-height:500px){
+  body.glass{--pw:min(300px,40vw)}
+  body.glass aside{top:10px;bottom:10px;left:max(10px,env(safe-area-inset-left));padding:12px 14px 16px;gap:12px}
+  body.glass h1{font-size:1.15rem}
+  body.glass .totals b{font-size:1.1rem}
+  body.glass .totals span{font-size:.66rem}
+  body.glass .gbar{flex-direction:column;left:auto;right:max(10px,env(safe-area-inset-right));top:10px;bottom:auto;transform:none}
+  body.glass.moving .gbar{transform:scale(.84)}
+  body.glass .gpop{flex-direction:column}
+}
+/* geen beweging: bij de instelling of als de iPhone "Verminder beweging" aan heeft */
+body.glass.no-motion *,body.glass.no-motion *::before{transition:none!important;animation:none!important}
+@media (prefers-reduced-motion: reduce){ body.glass *,body.glass *::before{transition:none!important;animation:none!important} }
 </style>
 <div class="app">
-<aside>
+<aside id="panel">
+  <div class="sheet-handle" id="sheet-handle" aria-hidden="true"><span></span></div>
   <header>
-    <h1>Travelmap Robert</h1>
+    <div class="h1row"><h1>Travelmap Robert</h1><button class="info-btn" id="info-btn" aria-label="Over deze kaart" aria-expanded="false">i</button></div>
     <p class="lede">Deze kaart is gebaseerd op de locatiegegevens die bij foto's gemaakt met een iPhone automatisch worden vastgelegd. Je kunt selecteren op jaartal, land, reis enzovoort. Per land kun je ook alle bezochte plaatsen in dat land zien.</p>
     <p class="share-note" id="share-note" hidden></p>
     <div class="row" id="share-row" hidden><button class="link" id="share-make">Deellink maken (7 dagen)</button><a class="link" id="globe-link" href="globe.html">3D-wereldbol</a></div>
     <div class="share-box" id="share-box" hidden></div>
   </header>
-  <section>
+  <section class="sec-totals">
     <div class="totals">
       <div><b id="t-photos">0</b><span>foto's met locatie</span></div>
       <div><b id="t-places">0</b><span>plekken</span></div>
@@ -890,7 +1000,7 @@ button:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
     <div class="qwrap"><input class="search" id="q" type="search" placeholder="Zoek een plaats of land" aria-label="Zoek een plaats of land" autocomplete="off" enterkeyhint="search"><button class="qx" id="q-x" type="button" aria-label="Zoekveld leegmaken" hidden>×</button></div>
     <ul class="results" id="results"></ul>
   </section>
-  <section>
+  <section class="sec-view">
     <h2>Weergave</h2>
     <div class="segs">
       <div class="seg" role="group" aria-label="Weergave">
@@ -906,6 +1016,11 @@ button:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
     <details class="settings" id="settings">
       <summary>Kaartinstellingen</summary>
       <div class="set-body">
+        <p class="set-h">Vormgeving</p>
+        <label><input type="radio" name="ui" value="glass"> Liquid Glass <span class="m">(nieuw)</span></label>
+        <label><input type="radio" name="ui" value="classic"> Klassiek</label>
+        <label class="glass-only"><input type="checkbox" id="set-motion"> Vloeiende beweging</label>
+        <label class="glass-only"><input type="checkbox" id="set-solid"> Minder doorzichtig <span class="m">(meer contrast)</span></label>
         <p class="set-h">Kaart</p>
         <label><input type="radio" name="mstyle" value="ofm"> OpenFreeMap <span class="m">(nieuw, scherp, Nederlandse namen)</span></label>
         <label><input type="radio" name="mstyle" value="esri"> Esri <span class="m">(klassiek)</span></label>
@@ -918,7 +1033,7 @@ button:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
     </details>
     <p class="note" id="base-note" hidden>De kaartbeelden konden niet worden geladen. Controleer je internetverbinding of kies Eenvoudig.</p>
   </section>
-  <section>
+  <section class="sec-years">
     <h2>Per jaar</h2>
     <div class="years" id="years"></div>
     <div class="picked-wrap" id="picked-wrap" hidden>
@@ -945,6 +1060,16 @@ button:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
 </aside>
 <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Breedte van het paneel" tabindex="0" title="Sleep om de breedte te veranderen, dubbelklik om terug te zetten"></div>
 <div id="map" role="region" aria-label="Wereldkaart met fotolocaties"></div>
+<div class="gbar" id="gbar" role="toolbar" aria-label="Kaartbediening">
+  <button id="g-panel" aria-label="Paneel tonen of verbergen" title="Paneel"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+  <button id="g-layers" aria-label="Ondergrond kiezen" aria-expanded="false" title="Ondergrond"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 8 12 13l9.5-5z"/><path d="m2.5 12.5 9.5 5 9.5-5"/><path d="m2.5 16.5 9.5 5 9.5-5" opacity=".55"/></svg></button>
+  <button id="g-heat" aria-label="Heatmap" aria-pressed="false" title="Heatmap"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5" opacity=".6"/><circle cx="12" cy="12" r="10" opacity=".3"/></svg></button>
+  <a id="g-globe" href="globe.html" aria-label="3D-wereldbol" title="3D-wereldbol" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg></a>
+  <button id="g-settings" aria-label="Kaartinstellingen" title="Instellingen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v2.6M12 18.9v2.6M21.5 12h-2.6M5.1 12H2.5M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8M18.7 18.7l-1.8-1.8M7.1 7.1 5.3 5.3"/></svg></button>
+</div>
+<div class="gpop" id="gpop" role="menu" hidden>
+  <button data-b="simple" role="menuitemradio">Eenvoudig</button><button data-b="map" role="menuitemradio">Kaart</button><button data-b="sat" role="menuitemradio">Satelliet</button>
+</div>
 <button class="panel-toggle" id="panel-toggle" aria-expanded="true">‹ Verberg paneel</button>
 </div>
 <script src="lib/leaflet-1.9.4.min.js"></script>
@@ -1063,6 +1188,7 @@ function setBase(b){
     else { tiles.sat.addTo(map); if(SET.nlPhoto) nlPhoto.addTo(map); tiles.satLabels.addTo(map); }
   }
   ["simple","map","sat"].forEach(k => $("b-" + k).setAttribute("aria-pressed", k === b));
+  document.body.dataset.base = b;
   drawLabels();
 }
 ["simple","map","sat"].forEach(k => $("b-" + k).onclick = () => setBase(k));
@@ -1738,7 +1864,7 @@ function playTrip(t){
   playing.raf = requestAnimationFrame(frame);
 }
 
-const VERSION = "26.12.13";
+const VERSION = "26.12.14";
 // wereldbol altijd vers laden na een nieuwe versie (anders toont de telefoon soms nog de oude)
 if($("globe-link")) $("globe-link").href = "globe.html?v=" + VERSION;
 {
@@ -1799,6 +1925,105 @@ draw();
 setBase("map");
 // start: uitzoomen zodat alle stippen te zien zijn
 map.fitBounds(L.latLngBounds(DATA.pts.map(p => [p[0], p[1]]).concat(MANUAL.map(m => [m[4], m[5]]))), { padding:[20,20] });
+
+// ---------- Liquid Glass: vormgeving, zwevende knoppen en onderblad ----------
+(function(){
+  const body = document.body, panel = $("panel"), gbar = $("gbar"), gpop = $("gpop");
+  if(SET.ui == null) SET.ui = "glass";
+  if(SET.motion == null) SET.motion = true;
+  if(SET.solid == null) SET.solid = false;
+  const phone = matchMedia("(max-width:760px) and (orientation:portrait)");
+  const isSheet = () => body.classList.contains("glass") && phone.matches;
+  let sheet = "peek";
+  const heights = () => ({ peek:Math.min(190, innerHeight * .26), half:Math.round(innerHeight * .52), full:innerHeight - 64 });
+  function setSheet(st, h){
+    sheet = st; panel.classList.toggle("peek", st === "peek");
+    panel.style.setProperty("--sheet", (h != null ? h : heights()[st]) + "px");
+  }
+  function applyUI(){
+    const glass = SET.ui === "glass";
+    body.classList.toggle("glass", glass);
+    body.classList.toggle("no-motion", glass && !SET.motion);
+    body.classList.toggle("solid", glass && SET.solid);
+    if(!glass){ body.classList.remove("panel-hidden"); panel.classList.remove("peek"); panel.style.removeProperty("--sheet"); }
+    else if(isSheet()) setSheet(sheet);
+    map.zoomControl.setPosition(glass ? "bottomright" : "topleft");
+    $("g-globe").hidden = VIEW !== "own";
+    if(VIEW === "own") $("g-globe").href = "globe.html?v=" + VERSION;
+    syncGlass();
+    setTimeout(() => map.invalidateSize(), 60);
+  }
+  function syncGlass(){
+    document.querySelectorAll("input[name=ui]").forEach(r => r.checked = r.value === SET.ui);
+    $("set-motion").checked = !!SET.motion; $("set-solid").checked = !!SET.solid;
+    $("g-heat").setAttribute("aria-pressed", mode === "heat");
+  }
+  document.querySelectorAll("input[name=ui]").forEach(r => r.onchange = () => { SET.ui = r.value; saveSet(); applyUI(); });
+  $("set-motion").onchange = e => { SET.motion = e.target.checked; saveSet(); applyUI(); };
+  $("set-solid").onchange = e => { SET.solid = e.target.checked; saveSet(); applyUI(); };
+  $("set-reset").addEventListener("click", () => { SET.ui = "classic"; SET.motion = true; SET.solid = false; saveSet(); applyUI(); });
+
+  // knoppenbalk
+  $("g-panel").onclick = () => body.classList.toggle("panel-hidden");
+  $("g-heat").onclick = () => { $(mode === "heat" ? "v-pts" : "v-heat").click(); syncGlass(); };
+  $("g-settings").onclick = () => {
+    body.classList.remove("panel-hidden"); if(isSheet()) setSheet("full");
+    const d = $("settings"); d.open = true; setTimeout(() => d.scrollIntoView({ behavior:"smooth", block:"start" }), 120);
+  };
+  const closePop = () => { gpop.hidden = true; $("g-layers").setAttribute("aria-expanded", false); };
+  $("g-layers").onclick = e => {
+    e.stopPropagation();
+    if(!gpop.hidden) return closePop();
+    gpop.querySelectorAll("[data-b]").forEach(b => b.setAttribute("aria-checked", $("b-" + b.dataset.b).getAttribute("aria-pressed") === "true"));
+    gpop.hidden = false; $("g-layers").setAttribute("aria-expanded", true);
+    const r = $("g-layers").getBoundingClientRect(), pr = gpop.getBoundingClientRect();
+    if(gbar.getBoundingClientRect().height > gbar.getBoundingClientRect().width){ gpop.style.top = r.top + "px"; gpop.style.left = (r.left - pr.width - 10) + "px"; }
+    else { gpop.style.left = Math.max(8, r.left + r.width / 2 - pr.width / 2) + "px"; gpop.style.top = (r.top - pr.height - 10) + "px"; }
+  };
+  gpop.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { const k = $("b-" + b.dataset.b); if(!k.disabled) k.click(); closePop(); });
+  document.addEventListener("click", e => { if(!gpop.hidden && !gpop.contains(e.target)) closePop(); });
+  $("info-btn").onclick = () => { const h = panel.querySelector("header"); const on = h.classList.toggle("show-lede"); $("info-btn").setAttribute("aria-expanded", on); };
+
+  // knoppen krimpen tijdens het bewegen van de kaart, en het onderblad gaat omlaag
+  let t = null;
+  map.on("movestart", () => { if(!body.classList.contains("glass")) return; clearTimeout(t); body.classList.add("moving"); closePop(); });
+  map.on("moveend", () => { clearTimeout(t); t = setTimeout(() => body.classList.remove("moving"), 650); });
+  map.on("dragstart zoomstart", () => { if(isSheet() && sheet !== "peek") setSheet("peek"); });
+
+  // onderblad slepen (iPhone rechtop): omhoog = meer, omlaag = minder; tik op het greepje = volgende stand
+  let drag = null;
+  const startDrag = e => {
+    if(!isSheet()) return;
+    if(e.target.closest("button, a, input, label, summary") && !e.target.closest("#sheet-handle")) return;
+    drag = { y:e.clientY, h:panel.getBoundingClientRect().height, moved:false, id:e.pointerId };
+    panel.style.transition = "none";
+  };
+  const moveDrag = e => {
+    if(!drag || e.pointerId !== drag.id) return;
+    const dy = e.clientY - drag.y; if(Math.abs(dy) > 6) drag.moved = true;
+    if(drag.moved){ const H = heights(); setSheet(sheet, Math.max(H.peek * .8, Math.min(H.full, drag.h - dy))); e.preventDefault(); }
+  };
+  const endDrag = e => {
+    if(!drag) return;
+    panel.style.transition = "";
+    const H = heights(), h = panel.getBoundingClientRect().height;
+    if(!drag.moved){ if(e.target.closest("#sheet-handle")) setSheet(sheet === "peek" ? "half" : sheet === "half" ? "full" : "peek"); else setSheet(sheet); }
+    else { const order = ["peek", "half", "full"], v = e.clientY - drag.y;
+      let best = order.reduce((a, b) => Math.abs(H[b] - h) < Math.abs(H[a] - h) ? b : a);
+      if(Math.abs(v) > 40 && best === sheet) best = order[Math.max(0, Math.min(2, order.indexOf(sheet) + (v < 0 ? 1 : -1)))];
+      setSheet(best); }
+    drag = null;
+  };
+  $("sheet-handle").addEventListener("pointerdown", startDrag);
+  panel.querySelector("header").addEventListener("pointerdown", startDrag);
+  addEventListener("pointermove", moveDrag, { passive:false });
+  addEventListener("pointerup", endDrag); addEventListener("pointercancel", endDrag);
+  // in het onderblad: zoekveld aantikken = blad omhoog
+  $("q").addEventListener("focus", () => { if(isSheet() && sheet === "peek") setSheet("half"); });
+  phone.addEventListener("change", applyUI);
+  addEventListener("resize", () => { if(isSheet()) setSheet(sheet); });
+  applyUI();
+})();
 // vanuit de wereldbol: ?zoek=Plaatsnaam opent meteen de zoekresultaten
 { const zq = new URLSearchParams(location.search).get("zoek"); if(zq){ $("q").value = zq; $("q-x").hidden = false; runSearch(); const first = $("results").querySelector(".go"); if(first) first.click(); history.replaceState(null, "", location.pathname + location.hash); } }
 </script>
